@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Time Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222535;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0f5;
+    --text-muted: #7a7d8e;
+    --blue: #4f8ef7;
+    --blue-soft: rgba(79,142,247,0.1);
+    --green: #1fc67a;
+    --green-soft: rgba(31,198,122,0.1);
+    --red: #f05c5c;
+    --red-soft: rgba(240,92,92,0.08);
+    --amber: #f5a623;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text);
+  }
+
+  .header .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+  }
+
+  .metric {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+
+  .metric-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }
+
+  .metric-value {
+    font-size: 22px;
+    font-weight: 600;
+    font-family: 'DM Mono', monospace;
+    color: var(--text);
+  }
+
+  .metric-value.good { color: var(--green); }
+  .metric-value.warn { color: var(--amber); }
+
+  .chart-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .legend-line {
+    width: 22px;
+    height: 2px;
+    border-radius: 2px;
+  }
+
+  .legend-line.dashed {
+    background: none;
+    height: 0;
+    border-top-width: 2px;
+    border-top-style: dashed;
+  }
+
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 280px;
+  }
+
+  .status-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 0.5px solid;
+  }
+
+  .pill.green { background: var(--green-soft); color: var(--green); border-color: rgba(31,198,122,0.25); }
+  .pill.red   { background: var(--red-soft);   color: var(--red);   border-color: rgba(240,92,92,0.2); }
+  .pill.blue  { background: var(--blue-soft);  color: var(--blue);  border-color: rgba(79,142,247,0.2); }
+  .pill.muted { background: var(--surface2);   color: var(--text-muted); border-color: var(--border); }
+
+  .note {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
+    padding-top: 4px;
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 280px;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+  }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .loading { animation: pulse 1.8s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Daily Study Time</h1>
+  <span class="subtitle" id="last-updated">loading...</span>
+</div>
+
+<div class="metrics">
+  <div class="metric">
+    <div class="metric-label">Total hours logged</div>
+    <div class="metric-value" id="m-total">—</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">Days on track ≥ 5h</div>
+    <div class="metric-value" id="m-ontrack">—</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">Days in ideal range 6–7h</div>
+    <div class="metric-value" id="m-ideal">—</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">Avg hours / day</div>
+    <div class="metric-value" id="m-avg">—</div>
+  </div>
+</div>
+
+<div class="chart-card">
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-line" style="background:#4f8ef7;"></div>
+      Actual hours
+    </div>
+    <div class="legend-item">
+      <div class="legend-line dashed" style="border-top-color:#f05c5c;"></div>
+      Minimum goal (5h)
+    </div>
+    <div class="legend-item">
+      <div class="legend-line dashed" style="border-top-color:#1fc67a;"></div>
+      Ideal range (6–7h)
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="loading" id="loading-msg">Fetching Notion data...</div>
+    <canvas id="studyChart" role="img" aria-label="Line chart of daily study hours vs 5h minimum and 6-7h ideal goals" style="display:none;">Daily study hours vs goal.</canvas>
+  </div>
+</div>
+
+<div class="status-bar" id="status-bar"></div>
+<p class="note" id="note"></p>
+
+<script>
+const NOTION_MCP = "https://mcp.notion.com/mcp";
+const DB = "collection://74d0bd46-b5ad-4594-adda-a73d612c5300";
+
+async function fetchData() {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1000,
+      mcp_servers: [{ type: "url", url: NOTION_MCP, name: "notion-mcp" }],
+      messages: [{
+        role: "user",
+        content: `Query the Daily Tasks Notion database (${DB}). 
+For every task that has BOTH a Start Time and End Time, calculate duration in minutes.
+Group by the Date field and sum total minutes per unique date.
+Return ONLY a raw JSON array — no markdown, no preamble, no code fences:
+[{"date":"2026-05-11","totalMinutes":320},{"date":"2026-05-12","totalMinutes":195}]
+Only include dates that have at least one task with both times logged.
+Sort by date ascending.`
+      }]
+    })
+  });
+  const data = await res.json();
+  const text = data.content.filter(b => b.type === "text").map(b => b.text).join("");
+  const clean = text.replace(/```json|```/g, "").trim();
+  const match = clean.match(/\[[\s\S]*\]/);
+  return match ? JSON.parse(match[0]) : [];
+}
+
+function fmtDate(str) {
+  const d = new Date(str + "T00:00:00");
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function render(days) {
+  document.getElementById("loading-msg").style.display = "none";
+  const canvas = document.getElementById("studyChart");
+  canvas.style.display = "block";
+
+  const labels = days.map(d => fmtDate(d.date));
+  const hours  = days.map(d => Math.round((d.totalMinutes / 60) * 10) / 10);
+
+  const total   = hours.reduce((a, b) => a + b, 0);
+  const onTrack = hours.filter(h => h >= 5).length;
+  const ideal   = hours.filter(h => h >= 6 && h <= 7).length;
+  const avg     = days.length ? total / days.length : 0;
+
+  const mTotal   = document.getElementById("m-total");
+  const mOntrack = document.getElementById("m-ontrack");
+  const mIdeal   = document.getElementById("m-ideal");
+  const mAvg     = document.getElementById("m-avg");
+
+  mTotal.textContent   = total.toFixed(1) + "h";
+  mOntrack.textContent = onTrack + " / " + days.length;
+  mIdeal.textContent   = ideal + " / " + days.length;
+  mAvg.textContent     = avg.toFixed(1) + "h";
+
+  mAvg.className = "metric-value " + (avg >= 6 ? "good" : avg >= 5 ? "warn" : "");
+
+  const statusBar = document.getElementById("status-bar");
+  hours.forEach((h, i) => {
+    const pill = document.createElement("div");
+    const cls  = h >= 6 ? "green" : h >= 5 ? "blue" : h > 0 ? "red" : "muted";
+    pill.className = "pill " + cls;
+    pill.textContent = fmtDate(days[i].date) + " · " + h + "h";
+    statusBar.appendChild(pill);
+  });
+
+  document.getElementById("note").textContent =
+    days.length === 0
+      ? "No time data yet — log Start Time and End Time on your tasks to see progress."
+      : "Live from Notion · Updates on refresh";
+
+  document.getElementById("last-updated").textContent =
+    "Updated " + new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+
+  new Chart(canvas, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "Actual hours",
+          data: hours,
+          borderColor: "#4f8ef7",
+          backgroundColor: "rgba(79,142,247,0.08)",
+          borderWidth: 2.5,
+          pointRadius: 6,
+          pointBackgroundColor: hours.map(h => h >= 6 ? "#1fc67a" : h >= 5 ? "#4f8ef7" : "#f05c5c"),
+          pointBorderColor: "#0f1117",
+          pointBorderWidth: 2,
+          fill: true,
+          tension: 0.35,
+          order: 1
+        },
+        {
+          label: "Ideal high (7h)",
+          data: days.map(() => 7),
+          borderColor: "#1fc67a",
+          borderWidth: 1.5,
+          borderDash: [6, 4],
+          pointRadius: 0,
+          fill: "+1",
+          backgroundColor: "rgba(31,198,122,0.06)",
+          tension: 0,
+          order: 3
+        },
+        {
+          label: "Ideal low (6h)",
+          data: days.map(() => 6),
+          borderColor: "#1fc67a",
+          borderWidth: 1.5,
+          borderDash: [6, 4],
+          pointRadius: 0,
+          fill: false,
+          tension: 0,
+          order: 4
+        },
+        {
+          label: "Minimum (5h)",
+          data: days.map(() => 5),
+          borderColor: "#f05c5c",
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: false,
+          tension: 0,
+          order: 5
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#1a1d27",
+          borderColor: "rgba(255,255,255,0.1)",
+          borderWidth: 0.5,
+          titleColor: "#f0f0f5",
+          bodyColor: "#7a7d8e",
+          padding: 10,
+          callbacks: {
+            label: ctx => {
+              if (ctx.dataset.label !== "Actual hours") return null;
+              const h = ctx.parsed.y;
+              const status = h >= 6 ? "in ideal range" : h >= 5 ? "at minimum goal" : "below goal";
+              return `${h}h — ${status}`;
+            }
+          }
+        }
+      },
+      scales: {
+        y: {
+          min: 0, max: 9,
+          ticks: {
+            stepSize: 1,
+            callback: v => v + "h",
+            color: "#7a7d8e",
+            font: { family: "'DM Mono', monospace", size: 11 }
+          },
+          grid: { color: "rgba(255,255,255,0.05)" },
+          border: { display: false }
+        },
+        x: {
+          ticks: {
+            autoSkip: false,
+            maxRotation: 45,
+            color: "#7a7d8e",
+            font: { family: "'DM Mono', monospace", size: 11 }
+          },
+          grid: { display: false },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+function renderEmpty() {
+  document.getElementById("loading-msg").textContent = "No time data logged yet.";
+  document.getElementById("loading-msg").style.animation = "none";
+  document.getElementById("loading-msg").style.color = "#7a7d8e";
+  document.getElementById("note").textContent = "Start logging Start Time and End Time on your tasks to see your progress here.";
+  document.getElementById("last-updated").textContent = "No data";
+}
+
+fetchData()
+  .then(days => days.length ? render(days) : renderEmpty())
+  .catch(() => {
+    document.getElementById("loading-msg").textContent = "Could not connect to Notion.";
+    document.getElementById("loading-msg").style.animation = "none";
+  });
+</script>
+</body>
+</html>
